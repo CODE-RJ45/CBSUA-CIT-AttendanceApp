@@ -54,8 +54,17 @@ interface AttendanceDao {
     @Query("SELECT * FROM subjects")
     suspend fun getAllSubjects(): List<SubjectEntity>
 
+    @Query("UPDATE subjects SET subject = :newName WHERE subject = :oldName AND section = :section")
+    suspend fun updateSubjectName(oldName: String, newName: String, section: String)
+
+    @Query("UPDATE attendance_table SET subject = :newName WHERE subject = :oldName AND section = :section")
+    suspend fun updateAttendanceSubjectName(oldName: String, newName: String, section: String)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertStudentNames(studentNames: List<StudentNameEntity>)
+
+    @Query("SELECT * FROM student_names")
+    suspend fun getAllStudentNames(): List<StudentNameEntity>
 }
 
 data class ClassInfo(

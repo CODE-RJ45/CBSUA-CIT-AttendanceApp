@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
+import android.view.LayoutInflater
 import android.view.View
 import android.widget.EditText
 import android.widget.LinearLayout
@@ -34,13 +35,12 @@ class RegisterClassActivity : AppCompatActivity() {
     private lateinit var etSubject: EditText
     private lateinit var etSection: EditText
     private lateinit var etStartTime: EditText
-    private lateinit var etStartTime2: EditText
     private lateinit var etLateThreshold: EditText
     private lateinit var etStudentList: EditText
     private lateinit var tvStudentCount: TextView
     private lateinit var tilStudentList: TextInputLayout
     private lateinit var cgDays: ChipGroup
-    private lateinit var cgDays2: ChipGroup
+    private lateinit var llSchedulesContainer: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,34 +51,31 @@ class RegisterClassActivity : AppCompatActivity() {
         etSubject = findViewById(R.id.etSubject)
         etSection = findViewById(R.id.etSection)
         etStartTime = findViewById(R.id.etStartTime)
-        etStartTime2 = findViewById(R.id.etStartTime2)
         etLateThreshold = findViewById(R.id.etLateThreshold)
         etStudentList = findViewById(R.id.etStudentList)
         tvStudentCount = findViewById(R.id.tvStudentCount)
         tilStudentList = findViewById(R.id.tilStudentList)
         cgDays = findViewById(R.id.cgDays)
-        cgDays2 = findViewById(R.id.cgDays2)
+        llSchedulesContainer = findViewById(R.id.llSchedulesContainer)
         
         val btnSave = findViewById<MaterialButton>(R.id.btnSave)
         val btnImportCsv = findViewById<MaterialButton>(R.id.btnImportCsv)
         val btnAddSchedule = findViewById<MaterialButton>(R.id.btnAddSchedule)
-        val llAdditionalSchedule = findViewById<LinearLayout>(R.id.llAdditionalSchedule)
         
         findViewById<com.google.android.material.appbar.MaterialToolbar>(R.id.toolbar)?.setNavigationOnClickListener {
             finish()
         }
 
         btnAddSchedule.setOnClickListener {
-            llAdditionalSchedule.visibility = View.VISIBLE
-            btnAddSchedule.visibility = View.GONE
+            addNewScheduleView()
         }
 
-        findViewById<Chip>(R.id.chip1Hr).setOnClickListener { addTime(1.0) }
-        findViewById<Chip>(R.id.chip15Hr).setOnClickListener { addTime(1.5) }
-        findViewById<Chip>(R.id.chip3Hr).setOnClickListener { addTime(3.0) }
+        findViewById<Chip>(R.id.chip1Hr).setOnClickListener { addTime(etStartTime, 1.0) }
+        findViewById<Chip>(R.id.chip15Hr).setOnClickListener { addTime(etStartTime, 1.5) }
+        findViewById<Chip>(R.id.chip2Hr).setOnClickListener { addTime(etStartTime, 2.0) }
+        findViewById<Chip>(R.id.chip3Hr).setOnClickListener { addTime(etStartTime, 3.0) }
 
         etStartTime.setOnClickListener { showTimePicker(etStartTime) }
-        etStartTime2.setOnClickListener { showTimePicker(etStartTime2) }
 
         etStudentList.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
@@ -99,25 +96,62 @@ class RegisterClassActivity : AppCompatActivity() {
         btnSave.setOnClickListener {
             val subject = etSubject.text.toString().trim()
             val section = etSection.text.toString().trim()
-            val start1 = etStartTime.text.toString().trim()
-            val start2 = etStartTime2.text.toString().trim()
             val threshold = etLateThreshold.text.toString().toIntOrNull() ?: 15
             val studentListData = etStudentList.text.toString().trim()
-            
-            val selectedDays1 = getSelectedDays(cgDays)
-            val selectedDays2 = getSelectedDays(cgDays2)
-            
-            val daysStr1 = selectedDays1.joinToString(",")
-            val daysStr2 = selectedDays2.joinToString(",")
 
             if (subject.isEmpty() || section.isEmpty()) {
                 Toast.makeText(this, "Please fill in subject and section", Toast.LENGTH_SHORT).show()
                 return@setOnClickListener
             }
 
-            saveClassAndStudents(subject, section, start1, daysStr1, start2, daysStr2, threshold, studentListData)
+            // Collect all schedules
+            val schedules = mutableListOf<ScheduleData>()
+            
+            // First schedule
+            val start1 = etStartTime.text.toString().trim()
+            val days1 = getSelectedDays(cgDays).joinToString(",")
+            if (start1.isNotEmpty() && days1.isNotEmpty()) {
+                schedules.add(ScheduleData(start1, days1))
+            }
+
+            // Additional schedules
+            for (i in 1 until llSchedulesContainer.childCount) {
+                val view = llSchedulesContainer.getChildAt(i)
+                val etStart = view.findViewById<EditText>(R.id.etStartTime)
+                val cgD = view.findViewById<ChipGroup>(R.id.cgDays)
+                val start = etStart.text.toString().trim()
+                val days = getSelectedDays(cgD).joinToString(",")
+                if (start.isNotEmpty() && days.isNotEmpty()) {
+                    schedules.add(ScheduleData(start, days))
+                }
+            }
+
+            saveClassAndStudents(subject, section, threshold, studentListData, schedules)
         }
     }
+
+    private fun addNewScheduleView() {
+        val inflater = LayoutInflater.from(this)
+        val scheduleView = inflater.inflate(R.layout.layout_additional_schedule, llSchedulesContainer, false)
+        
+        val etStart = scheduleView.findViewById<EditText>(R.id.etStartTime)
+        val btnDelete = scheduleView.findViewById<MaterialButton>(R.id.btnDeleteSchedule)
+        
+        etStart.setOnClickListener { showTimePicker(etStart) }
+        
+        scheduleView.findViewById<Chip>(R.id.chip1Hr).setOnClickListener { addTime(etStart, 1.0) }
+        scheduleView.findViewById<Chip>(R.id.chip15Hr).setOnClickListener { addTime(etStart, 1.5) }
+        scheduleView.findViewById<Chip>(R.id.chip2Hr).setOnClickListener { addTime(etStart, 2.0) }
+        scheduleView.findViewById<Chip>(R.id.chip3Hr).setOnClickListener { addTime(etStart, 3.0) }
+
+        btnDelete.setOnClickListener {
+            llSchedulesContainer.removeView(scheduleView)
+        }
+
+        llSchedulesContainer.addView(scheduleView)
+    }
+
+    private data class ScheduleData(val startTime: String, val days: String)
 
     private fun getSelectedDays(chipGroup: ChipGroup): List<String> {
         val selected = mutableListOf<String>()
@@ -138,8 +172,8 @@ class RegisterClassActivity : AppCompatActivity() {
         return selected
     }
 
-    private fun addTime(hours: Double) {
-        val startTime = etStartTime.text.toString()
+    private fun addTime(target: EditText, hours: Double) {
+        val startTime = target.text.toString()
         if (startTime.isEmpty()) {
             Toast.makeText(this, "Please set a Start Time first", Toast.LENGTH_SHORT).show()
             return
@@ -177,17 +211,10 @@ class RegisterClassActivity : AppCompatActivity() {
 
     private fun parseStudentLine(line: String): Pair<String, String>? {
         if (!line.contains(",")) return null
-        
-        // Find the first comma which separates ID and Name
         val firstCommaIndex = line.indexOf(",")
         val studentId = line.substring(0, firstCommaIndex).trim()
-        
-        // The rest is the name (potentially containing more commas)
         val rawName = line.substring(firstCommaIndex + 1).trim()
-        
-        // Remove all internal commas from the name
         val studentName = rawName.replace(",", " ")
-        
         return if (studentId.isNotEmpty() && studentName.isNotEmpty()) {
             Pair(studentId, studentName)
         } else null
@@ -239,14 +266,22 @@ class RegisterClassActivity : AppCompatActivity() {
 
     private fun saveClassAndStudents(
         subject: String, section: String, 
-        start1: String, days1: String,
-        start2: String, days2: String,
-        threshold: Int, listData: String
+        threshold: Int, listData: String,
+        schedules: List<ScheduleData>
     ) {
         lifecycleScope.launch(Dispatchers.IO) {
             try {
+                // Note: Current SubjectEntity likely only supports 2 schedules based on your previous code.
+                // We'll map the first two to the entity for now.
+                val s1 = schedules.getOrNull(0)
+                val s2 = schedules.getOrNull(1)
+                
                 database.attendanceDao().insertSubject(
-                    SubjectEntity(subject, section, start1, null, threshold, days1, start2, null, days2)
+                    SubjectEntity(
+                        subject, section, 
+                        s1?.startTime ?: "", null, threshold, s1?.days ?: "", 
+                        s2?.startTime ?: "", null, s2?.days ?: ""
+                    )
                 )
 
                 if (listData.isNotEmpty()) {
@@ -259,8 +294,9 @@ class RegisterClassActivity : AppCompatActivity() {
                     if (students.isNotEmpty()) database.attendanceDao().insertStudentNames(students)
                 }
 
-                if (start1.isNotEmpty() && days1.isNotEmpty()) scheduleWeeklyReminders(subject, section, start1, days1, 1)
-                if (start2.isNotEmpty() && days2.isNotEmpty()) scheduleWeeklyReminders(subject, section, start2, days2, 2)
+                schedules.forEachIndexed { index, schedule ->
+                    scheduleWeeklyReminders(subject, section, schedule.startTime, schedule.days, index + 1)
+                }
 
                 withContext(Dispatchers.Main) {
                     Toast.makeText(this@RegisterClassActivity, "Registration successful!", Toast.LENGTH_SHORT).show()
@@ -278,7 +314,7 @@ class RegisterClassActivity : AppCompatActivity() {
         val parts = startTime.split(":")
         val hour = parts[0].toInt()
         val minute = parts[1].toInt()
-        val selectedDays = days.split(",").map { it.toInt() }
+        val selectedDays = days.split(",").mapNotNull { it.toIntOrNull() }
 
         selectedDays.forEach { dayOfWeek ->
             val calendar = Calendar.getInstance().apply {

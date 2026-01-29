@@ -57,6 +57,12 @@
         <activity
             android:name=".DailyRecordsActivity"
             android:label="Attendance Records" />
+        <activity
+            android:name=".SettingsActivity"
+            android:label="App Settings" />
+        <activity
+            android:name=".StudentReportActivity"
+            android:label="Student Report" />
 
         <receiver
             android:name=".NotificationReceiver"

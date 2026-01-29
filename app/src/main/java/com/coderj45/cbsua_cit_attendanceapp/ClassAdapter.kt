@@ -10,13 +10,15 @@ import androidx.recyclerview.widget.RecyclerView
 class ClassAdapter(
     private var classList: List<ClassInfo>,
     private val onItemClick: (ClassInfo) -> Unit,
-    private val onDeleteClick: (ClassInfo) -> Unit
+    private val onDeleteClick: (ClassInfo) -> Unit,
+    private val onEditClick: ((ClassInfo) -> Unit)? = null
 ) : RecyclerView.Adapter<ClassAdapter.ClassViewHolder>() {
 
     class ClassViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val tvSubjectName: TextView = view.findViewById(R.id.tvSubjectName)
         val tvSectionName: TextView = view.findViewById(R.id.tvSectionName)
         val tvCreatedOn: TextView = view.findViewById(R.id.tvCreatedOn)
+        val btnEditSubject: ImageButton = view.findViewById(R.id.btnEditSubject)
         val btnDeleteFolder: ImageButton = view.findViewById(R.id.btnDeleteFolder)
     }
 
@@ -34,6 +36,7 @@ class ClassAdapter(
         
         holder.itemView.setOnClickListener { onItemClick(item) }
         holder.btnDeleteFolder.setOnClickListener { onDeleteClick(item) }
+        holder.btnEditSubject.setOnClickListener { onEditClick?.invoke(item) }
     }
 
     override fun getItemCount() = classList.size

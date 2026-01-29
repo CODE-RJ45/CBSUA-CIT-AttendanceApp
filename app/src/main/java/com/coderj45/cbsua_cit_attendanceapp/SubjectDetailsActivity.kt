@@ -60,7 +60,7 @@ class SubjectDetailsActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.btnOpenCsv).setOnClickListener {
-            shareLastCsv()
+            openLastCsv()
         }
 
         findViewById<Button>(R.id.btnScanMore).setOnClickListener {
@@ -74,14 +74,19 @@ class SubjectDetailsActivity : AppCompatActivity() {
         loadDates()
     }
 
-    private fun shareLastCsv() {
+    private fun openLastCsv() {
         lastCsvUri?.let { uri ->
-            val intent = Intent(Intent.ACTION_SEND).apply {
-                type = "text/csv"
-                putExtra(Intent.EXTRA_STREAM, uri)
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "text/csv")
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, "Share Attendance CSV"))
+            try {
+                startActivity(intent)
+            } catch (e: Exception) {
+                // If no app can handle text/csv directly, try showing a chooser or a generic type
+                val chooser = Intent.createChooser(intent, "Open Attendance CSV")
+                startActivity(chooser)
+            }
         }
     }
 
@@ -168,7 +173,7 @@ class SubjectDetailsActivity : AppCompatActivity() {
                     if (uri != null) {
                         findViewById<Button>(R.id.btnOpenCsv).apply {
                             visibility = View.VISIBLE
-                            text = "Share"
+                            text = "Open"
                         }
                         Toast.makeText(this@SubjectDetailsActivity, "CSV Generated Successfully!", Toast.LENGTH_LONG).show()
                     }

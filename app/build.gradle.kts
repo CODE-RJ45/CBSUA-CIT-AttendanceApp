@@ -13,9 +13,18 @@ android {
         minSdk = 24
         targetSdk = 35
         versionCode = 1
-        versionName = "1.0"
+        versionName = "2.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+    signingConfigs {
+        create("release") {
+            // Use a real path to a .jks file, not a .lnk shortcut
+            storeFile = file("C:\\path\\to\\your\\my-release-key.jks")
+            storePassword = "your_store_password"
+            keyAlias = "llanerarjay"
+            keyPassword = "your_key_password"
+        }
     }
 
     buildTypes {

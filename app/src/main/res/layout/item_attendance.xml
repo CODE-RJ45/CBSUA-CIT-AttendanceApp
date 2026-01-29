@@ -65,6 +65,15 @@
         </FrameLayout>
 
         <ImageButton
+            android:id="@+id/btnEdit"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="Edit Name"
+            android:src="@android:drawable/ic_menu_edit"
+            app:tint="@color/primary_purple" />
+
+        <ImageButton
             android:id="@+id/btnDelete"
             android:layout_width="40dp"
             android:layout_height="40dp"

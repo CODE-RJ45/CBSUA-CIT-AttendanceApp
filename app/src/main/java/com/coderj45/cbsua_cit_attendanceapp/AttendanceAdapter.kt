@@ -12,7 +12,8 @@ class AttendanceAdapter(
     private var attendanceList: List<AttendanceEntity>,
     private val onDeleteClick: ((AttendanceEntity) -> Unit)? = null,
     private val onEditNameClick: ((AttendanceEntity) -> Unit)? = null,
-    private val onStatusClick: ((AttendanceEntity) -> Unit)? = null
+    private val onStatusClick: ((AttendanceEntity) -> Unit)? = null,
+    private val onItemClick: ((AttendanceEntity) -> Unit)? = null
 ) : RecyclerView.Adapter<AttendanceAdapter.AttendanceViewHolder>() {
 
     class AttendanceViewHolder(view: View) : RecyclerView.ViewHolder(view) {
@@ -20,6 +21,7 @@ class AttendanceAdapter(
         val tvStudentName: TextView = view.findViewById(R.id.tvStudentName)
         val tvTime: TextView = view.findViewById(R.id.tvTime)
         val tvStatus: TextView = view.findViewById(R.id.tvStatus)
+        val btnEdit: ImageButton = view.findViewById(R.id.btnEdit)
         val btnDelete: ImageButton = view.findViewById(R.id.btnDelete)
     }
 
@@ -60,16 +62,38 @@ class AttendanceAdapter(
             holder.tvStudentName.visibility = View.VISIBLE
         }
         
+        // Make the entire row clickable to open the Report
         holder.itemView.setOnClickListener {
-            if (item.scanTime == "ABSENT" || item.scanTime == "EXCUSED") {
+            onItemClick?.invoke(item)
+        }
+
+        // Status click toggles A/E (Consumes the click so it doesn't open the report)
+        holder.tvStatus.setOnClickListener {
+             if (item.scanTime == "ABSENT" || item.scanTime == "EXCUSED") {
                 onStatusClick?.invoke(item)
-            } else {
-                onEditNameClick?.invoke(item)
             }
         }
 
-        holder.btnDelete.setOnClickListener {
-            onDeleteClick?.invoke(item)
+        // Edit button opens the name edit dialog
+        // If onEditNameClick is null (e.g. in Report screen), hide the button
+        if (onEditNameClick != null) {
+            holder.btnEdit.visibility = View.VISIBLE
+            holder.btnEdit.setOnClickListener {
+                onEditNameClick.invoke(item)
+            }
+        } else {
+            holder.btnEdit.visibility = View.GONE
+        }
+
+        // Delete button
+        // If onDeleteClick is null (e.g. in Report screen), hide the button
+        if (onDeleteClick != null) {
+            holder.btnDelete.visibility = View.VISIBLE
+            holder.btnDelete.setOnClickListener {
+                onDeleteClick.invoke(item)
+            }
+        } else {
+            holder.btnDelete.visibility = View.GONE
         }
     }
 

@@ -2,6 +2,7 @@ package com.coderj45.cbsua_cit_attendanceapp
 
 import android.Manifest
 import android.content.Context
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.media.ToneGenerator
@@ -14,7 +15,6 @@ import android.os.Vibrator
 import android.os.VibratorManager
 import android.view.LayoutInflater
 import android.widget.EditText
-import android.widget.ImageButton
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -28,6 +28,8 @@ import androidx.camera.view.PreviewView
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.card.MaterialCardView
 import com.google.android.material.floatingactionbutton.FloatingActionButton
 import com.google.android.material.floatingactionbutton.ExtendedFloatingActionButton
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,10 @@ class ScannerActivity : AppCompatActivity() {
 
     private lateinit var cameraExecutor: ExecutorService
     private lateinit var statusText: TextView
+    private lateinit var statusCard: MaterialCardView
+    private lateinit var tvClassInfo: TextView
     private lateinit var database: AppDatabase
+    private lateinit var prefs: SharedPreferences
     
     private var subject: String = ""
     private var section: String = ""
@@ -50,7 +55,7 @@ class ScannerActivity : AppCompatActivity() {
     private var lateThreshold: Int = 15
 
     private var lastScanTime = 0L
-    private val scanDelay = 3000L
+    private var scanDelay = 3000L
 
     private var camera: Camera? = null
     private var isFlashOn = false
@@ -64,10 +69,19 @@ class ScannerActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_scanner)
 
+        prefs = getSharedPreferences("AppPrefs", Context.MODE_PRIVATE)
+        scanDelay = prefs.getLong("scan_delay", 3000L)
+
         subject = intent.getStringExtra("SUBJECT") ?: "Unknown"
         section = intent.getStringExtra("SECTION") ?: "Unknown"
 
         statusText = findViewById(R.id.statusTextView)
+        statusCard = findViewById(R.id.statusCard)
+        tvClassInfo = findViewById(R.id.tvClassInfo)
+        
+        findViewById<MaterialToolbar>(R.id.toolbar)?.setNavigationOnClickListener {
+            finish()
+        }
         
         cameraExecutor = Executors.newSingleThreadExecutor()
         database = AppDatabase.getDatabase(this)
@@ -94,12 +108,13 @@ class ScannerActivity : AppCompatActivity() {
             val subjects = database.attendanceDao().getAllSubjects()
             val currentSubject = subjects.find { it.subject == subject && it.section == section }
             classStartTime = currentSubject?.startTime
-            lateThreshold = currentSubject?.lateThreshold ?: 15
+            
+            lateThreshold = currentSubject?.lateThreshold ?: prefs.getInt("default_late_threshold", 15)
             
             withContext(Dispatchers.Main) {
+                tvClassInfo.text = "$subject • $section"
                 val displayStartTime = classStartTime?.let { convertTo12Hr(it) } ?: "Not Set"
-                statusText.text = "Subject: $subject | Section: $section\n" + 
-                                 "Start: $displayStartTime | Ready to Scan"
+                statusText.text = "Ready to Scan • Start: $displayStartTime"
             }
         }
 
@@ -125,9 +140,7 @@ class ScannerActivity : AppCompatActivity() {
         if (camera?.cameraInfo?.hasFlashUnit() == true) {
             isFlashOn = !isFlashOn
             camera?.cameraControl?.enableTorch(isFlashOn)
-            findViewById<FloatingActionButton>(R.id.btnFlashlight).setImageResource(
-                if (isFlashOn) android.R.drawable.ic_menu_compass else android.R.drawable.ic_menu_compass
-            )
+            // Visual feedback for flashlight state could be added here if you have specific icons
         } else {
             Toast.makeText(this, "Flash not available", Toast.LENGTH_SHORT).show()
         }
@@ -138,8 +151,9 @@ class ScannerActivity : AppCompatActivity() {
         val etManualId = dialogView.findViewById<EditText>(R.id.etManualId)
 
         AlertDialog.Builder(this)
+            .setTitle("Manual Entry")
             .setView(dialogView)
-            .setPositiveButton("Enter") { _, _ ->
+            .setPositiveButton("Submit") { _, _ ->
                 val manualId = etManualId.text.toString().trim()
                 if (manualId.matches(idPattern)) {
                     handleScannedCode(manualId)
@@ -188,12 +202,13 @@ class ScannerActivity : AppCompatActivity() {
                     this, cameraSelector, preview, imageAnalyzer
                 )
             } catch (exc: Exception) {
-                // Handle errors
+                exc.printStackTrace()
             }
         }, ContextCompat.getMainExecutor(this))
     }
 
     private fun playBeep() {
+        if (!prefs.getBoolean("sound_feedback", true)) return
         try {
             toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP, 150)
             vibrate(100)
@@ -203,6 +218,7 @@ class ScannerActivity : AppCompatActivity() {
     }
 
     private fun vibrate(duration: Long) {
+        if (!prefs.getBoolean("vibration_feedback", true)) return
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vibratorManager = getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
             vibratorManager.defaultVibrator
@@ -220,6 +236,7 @@ class ScannerActivity : AppCompatActivity() {
     }
 
     private fun playErrorBeep() {
+        if (!prefs.getBoolean("sound_feedback", true)) return
         try {
             toneGenerator?.startTone(ToneGenerator.TONE_PROP_BEEP2, 300)
             vibrate(300)
@@ -250,7 +267,9 @@ class ScannerActivity : AppCompatActivity() {
 
             if (!studentId.matches(idPattern)) {
                 runOnUiThread {
-                    statusText.text = "Invalid ID Pattern!\nID: $studentId\nMust be: 00-0000"
+                    statusText.text = "Invalid ID: $studentId"
+                    statusCard.setStrokeColor(ContextCompat.getColorStateList(this, android.R.color.holo_red_dark))
+                    statusCard.setStrokeWidth(4)
                     playErrorBeep()
                 }
                 return
@@ -276,9 +295,10 @@ class ScannerActivity : AppCompatActivity() {
                         }
 
                         val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-                        val timeStr12 = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date())
+                        val timeStr12 = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
 
                         var statusStr = timeStr12
+                        var isLate = false
                         classStartTime?.let { startStr ->
                             try {
                                 val sdf = SimpleDateFormat("HH:mm", Locale.getDefault())
@@ -286,9 +306,11 @@ class ScannerActivity : AppCompatActivity() {
                                 val scanTime = sdf.parse(SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
                                 
                                 if (startTime != null && scanTime != null) {
+                                    val gracePeriod = prefs.getInt("grace_period", 2)
                                     val diffInMinutes = (scanTime.time - startTime.time) / (1000 * 60)
-                                    if (diffInMinutes >= lateThreshold) {
+                                    if (diffInMinutes >= (lateThreshold + gracePeriod)) {
                                         statusStr = "LATE ($timeStr12)"
+                                        isLate = true
                                     }
                                 }
                             } catch (e: Exception) { e.printStackTrace() }
@@ -300,10 +322,13 @@ class ScannerActivity : AppCompatActivity() {
 
                         if (alreadyRecorded != null) {
                             playErrorBeep()
+                            statusText.text = "Already Recorded: $finalName"
+                            statusCard.setStrokeColor(ContextCompat.getColorStateList(this@ScannerActivity, android.R.color.holo_orange_dark))
+                            statusCard.setStrokeWidth(4)
                             showAlreadyRecordedModal(studentId, finalName)
                         } else {
                             playBeep()
-                            saveAttendance(studentId, finalName, statusStr, dateStr)
+                            saveAttendance(studentId, finalName, statusStr, dateStr, isLate)
                         }
                     }
                 }
@@ -316,23 +341,25 @@ class ScannerActivity : AppCompatActivity() {
         val tvIdLabel = dialogView.findViewById<TextView>(R.id.tvStudentIdLabel)
         val etSurname = dialogView.findViewById<EditText>(R.id.etSurname)
         
-        tvIdLabel.text = "ID: $studentId"
+        tvIdLabel.text = "New Student ID: $studentId"
 
         AlertDialog.Builder(this)
+            .setTitle("Register Student")
             .setView(dialogView)
             .setCancelable(false)
-            .setPositiveButton("Register & Record") { _, _ ->
+            .setPositiveButton("Register") { _, _ ->
                 val surname = etSurname.text.toString().trim()
                 if (surname.isNotEmpty()) {
                     processNewStudentAttendance(studentId, surname)
                 } else {
-                    Toast.makeText(this, "Surname is required!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Name is required!", Toast.LENGTH_SHORT).show()
                     showRegisterStudentDialog(studentId)
                 }
             }
             .setNegativeButton("Cancel") { dialog, _ ->
                 dialog.dismiss()
-                statusText.text = "Registration cancelled for $studentId"
+                statusText.text = "Ready to Scan"
+                statusCard.setStrokeWidth(0)
             }
             .show()
     }
@@ -342,13 +369,13 @@ class ScannerActivity : AppCompatActivity() {
             database.attendanceDao().updateStudentName(StudentNameEntity(studentId, name))
             
             val dateStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
-            val timeStr12 = SimpleDateFormat("hh:mm:ss a", Locale.getDefault()).format(Date())
+            val timeStr12 = SimpleDateFormat("hh:mm a", Locale.getDefault()).format(Date())
             
-            saveAttendance(studentId, name, timeStr12, dateStr)
+            saveAttendance(studentId, name, timeStr12, dateStr, false)
         }
     }
 
-    private suspend fun saveAttendance(code: String, name: String?, timeStr: String, dateStr: String) {
+    private suspend fun saveAttendance(code: String, name: String?, timeStr: String, dateStr: String, isLate: Boolean) {
         withContext(Dispatchers.IO) {
             val record = AttendanceEntity(
                 studentId = code, 
@@ -361,7 +388,15 @@ class ScannerActivity : AppCompatActivity() {
             database.attendanceDao().insertAttendance(record)
         }
         withContext(Dispatchers.Main) {
-            statusText.text = "Recorded: ${name ?: code}\nStatus: $timeStr"
+            statusText.text = "Success: ${name ?: code} ($timeStr)"
+            statusCard.setStrokeColor(ContextCompat.getColorStateList(this@ScannerActivity, if (isLate) android.R.color.holo_orange_light else android.R.color.holo_green_dark))
+            statusCard.setStrokeWidth(6)
+            
+            // Clear status stroke after 2 seconds
+            Handler(Looper.getMainLooper()).postDelayed({
+                statusCard.setStrokeWidth(0)
+            }, 2000)
+
             showAttendanceModal(code, name, timeStr)
         }
     }
@@ -369,23 +404,26 @@ class ScannerActivity : AppCompatActivity() {
     private fun showAttendanceModal(studentId: String, name: String?, status: String) {
         val displayName = name ?: studentId
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Attendance Recorded")
+            .setTitle("Recorded")
             .setMessage("Student: $displayName\nStatus: $status")
             .setCancelable(false)
             .create()
         dialog.show()
-        Handler(Looper.getMainLooper()).postDelayed({ if (dialog.isShowing) dialog.dismiss() }, 1500)
+        Handler(Looper.getMainLooper()).postDelayed({ if (dialog.isShowing) dialog.dismiss() }, 1200)
     }
 
     private fun showAlreadyRecordedModal(studentId: String, name: String?) {
         val displayName = name ?: studentId
         val dialog = AlertDialog.Builder(this)
-            .setTitle("Already Recorded")
-            .setMessage("Student: $displayName has already been recorded for this class today.")
+            .setTitle("Duplicate Scan")
+            .setMessage("$displayName is already marked present.")
             .setCancelable(false)
             .create()
         dialog.show()
-        Handler(Looper.getMainLooper()).postDelayed({ if (dialog.isShowing) dialog.dismiss() }, 2000)
+        Handler(Looper.getMainLooper()).postDelayed({ 
+            if (dialog.isShowing) dialog.dismiss()
+            statusCard.setStrokeWidth(0)
+        }, 1800)
     }
 
     private fun allPermissionsGranted() = ContextCompat.checkSelfPermission(
